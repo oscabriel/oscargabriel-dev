@@ -667,3 +667,32 @@ Effect 4.2.0 shipped Effect UI inside the `effect` package (https://effect.websi
 - Everything in "Left for the owner" above.
 - Prod posts have still never been parsed (checklist step 1, now with 4.2's parser).
 - Issue 0001's Alchemy half.
+
+## Cutover (2026-12-02)
+
+Deployed to production from `effect-ui-rewrite` at `560851c`, on the owner's instruction, following the checklist above.
+
+1. **Prod posts parsed:**
+   - There is no admin API in the new shape on prod yet, so the old CLI pulled all 8 prod posts (6 published, 2 drafts) from a throwaway worktree of `b1be8a8` (`bun run posts pull --all`).
+   - Each body went through `renderPostContent` on `effect@4.2.0`: all 8 parsed and highlighted, with no rejections.
+2. **Prod captured before:** the 15 URLs in step 2, with `Sec-Fetch-Mode: navigate`. Lighthouse was not run.
+3. **Staging deployed** (`alchemy deploy --stage staging`, `https://oscargabriel-dev-website-staging-3xmjyjgakklli4cm.oscargabriel.workers.dev`), checked with navigation curls and in a browser:
+   - **(a)** `/blog`, `/projects`, `/watching` and `/admin` reach the Worker; `/blog/does-not-exist` and `/nope` are 404 from the Worker; `/blog/` is a 301.
+   - **(b)** Staging has no Access by design; `/api/admin/*` fails closed with 401.
+   - **(c)** `/` and `/cv` come from the prerendered files (asset-layer headers, no charset), and the rest from the Worker.
+   - **(d)** `/ingest/static/array.js` is 200. Staging has no media to check.
+   - Every title matches prod. Client navigation stays in one document, and the console is clean.
+4. **Prod deployed** (`alchemy deploy --stage prod`). A dry run first showed 2 updates (Database, Website) and no replacements or deletions. The Database update applied `20261202044526_slippery_butterfly`.
+5. **Backfilled:** `bun run posts rerender` printed `rendered 8 posts`, with no failures.
+6. **Compared:**
+   - Every captured URL keeps its status except `/blog/`, which was a 307 and is now a 301.
+   - The heads (title, meta, canonical, `lang`) of `/`, `/blog`, `/cv`, `/projects`, two posts and the missing post are identical (`headcmp.py`).
+   - The new build serves `/assets/index-C401qKd4.js`, replacing `index-PXsYACdk.js`. `/media/*` serves images and `/ingest/*` reaches PostHog.
+   - `/admin`, `/admin/*` and `/api/admin/*` redirect to the Access login without a token, and `bun run posts list` works with the agent token.
+   - In a browser, a long post renders with 26 highlighted code blocks and its table of contents, and client navigation to `/blog` works.
+7. **Not done (owner):** an interactive admin smoke test through the Access login (edit, save, publish/unpublish a draft, upload).
+
+**Left:**
+- The staging stage still exists. Remove it with `bunx varlock run --inject vars -- alchemy destroy --stage staging` once it's no longer wanted.
+- `main` still points at `b1be8a8`; merge `effect-ui-rewrite` so `main` matches prod.
+- Rollback now needs the branch described in step 8.
