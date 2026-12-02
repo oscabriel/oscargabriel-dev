@@ -693,6 +693,7 @@ Deployed to production from `effect-ui-rewrite` at `560851c`, on the owner's ins
 7. **Not done (owner):** an interactive admin smoke test through the Access login (edit, save, publish/unpublish a draft, upload).
 
 **Left:**
+
 - The staging stage was destroyed the same day (`alchemy destroy --stage staging`: 5 resources deleted; prod unaffected).
-- `main` still points at `b1be8a8` until PR #5 (`effect-ui-rewrite`) merges.
-- Rollback now needs the branch described in step 8.
+- PR #5 merged `effect-ui-rewrite` into `main` the same day, as merge commit `850178a`. It merged without CI: GitHub Actions was in an outage, and `main` has no required checks. `bun run check`, `typecheck` and `test` had passed locally on `560851c`; the later commits are docs only. The branch was then deleted.
+- Rollback now needs the branch described in step 8. `b1be8a8` is still in `main`'s history.

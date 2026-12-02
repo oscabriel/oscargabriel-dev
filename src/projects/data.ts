@@ -37,7 +37,7 @@ export const PROJECTS: Project[] = [
 	{
 		title: "Portfolio Site",
 		description:
-			"This exact site you’re on, built with TanStack Start, Effect, oRPC, Drizzle, and Alchemy on Cloudflare Workers, D1, R2, and KV.",
+			"This exact site you’re on, built with Effect and Effect UI, Drizzle, and Alchemy on Cloudflare Workers, D1, R2, and KV.",
 		liveUrl: "https://oscargabriel.dev",
 		repoOwner: "oscabriel",
 		repoName: "oscargabriel-dev",

@@ -7,7 +7,7 @@
 - **Effect UI side: done.** Effect 4.2.0 (npm `latest`, 2026-11-27) ships Effect UI inside the `effect` package (`effect/ui`, `effect/ui/html`, `effect/ui/kit`), announced at https://effect.website/blog/effect-ui. The `pkg.pr.new` pins are gone.
 - **Alchemy side: still open.** Alchemy is still pinned to `pkg.alchemy.run` preview tarballs, now with a one-line patch (§2).
 
-Plan: `docs/research/effect-ui-rewrite.md` §1, §4.1 and §5.1. Branch: `effect-ui-rewrite`.
+Plan: `docs/research/effect-ui-rewrite.md` §1, §4.1 and §5.1. Merged to `main` in PR #5 (`850178a`).
 
 ## 1. Effect UI: moved to `effect@4.2.0` (resolved)
 
