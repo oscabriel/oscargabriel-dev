@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<link rel="stylesheet" href="/src/styles.css" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<!-- The sun and moon's washes, on every reader page from md, preloaded
+		     so they land with the first paint. -->
+		<link rel="preload" as="image" href="/src/components/sun-moon/sun.webp" />
+		<link rel="preload" as="image" href="/src/components/sun-moon/moon.webp" />
+		<!-- The sun and moon's ink is a CSS mask, which the browser would only
+		     fetch after the stylesheet; preloaded, it lands with the washes.
+		     Masks are fetched in CORS mode, so the preload must be too or the
+		     browser ignores it and fetches the image again. -->
+		<link
+			rel="preload"
+			as="image"
+			href="/src/components/sun-moon/ink.webp"
+			crossorigin="anonymous"
+		/>
+		<!-- The theme script (src/theme/theme-script.ts) is inlined here by
+		     vite.config.ts, before first paint. The title, meta and canonical
+		     tags come from the components' head (src/lib/head.ts). -->
+	</head>
+	<body>
+		<div id="app"><!--app-html--></div>
+		<script type="module" src="/src/entry.client.ts"></script>
+	</body>
+</html>

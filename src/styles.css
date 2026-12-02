@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
 @import "@fontsource/courier-prime/400.css";
 @import "@fontsource/courier-prime/400-italic.css";
 @import "@fontsource/courier-prime/700.css";
@@ -12,6 +11,13 @@
 @import "@twinkleplop/theme-github";
 
 @custom-variant dark (&:is(.dark *));
+
+/* The kit marks a part's state with presence attributes (`data-open`,
+   `data-closed`, `data-checked`, `data-disabled`, `data-selected`, set to ""
+   or left off), which Tailwind's own `data-open:` variants match as they
+   stand. Orientation is the one valued attribute the admin's parts style. */
+@custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
+@custom-variant data-vertical (&:where([data-orientation="vertical"]));
 
 /* EB Garamond, cut from the Google Fonts source rather than Fontsource so it
    keeps its small caps, old-style figures, the manicule and the arrows.

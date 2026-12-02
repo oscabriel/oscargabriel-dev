@@ -1,11 +1,7 @@
 import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
-export interface TocEntry {
-	id: string;
-	text: string;
-	level: number;
-}
+import type { TocEntry } from "@/domain/post";
 
 export const MediaFiles = sqliteTable("media", {
 	id: integer("id").primaryKey({ autoIncrement: true }),
@@ -24,8 +20,18 @@ export const Posts = sqliteTable("posts", {
 	title: text("title").notNull(),
 	summary: text("summary").notNull(),
 	body: text("body").notNull(),
+	// The pre-Effect-UI renderer's HTML (src/posts/render.ts). Nothing reads it
+	// now; it is still written on save so a rollback to the old site keeps
+	// every post, and dropped once prod is backfilled (`bun run posts rerender`)
+	// and the cutover has held (docs/research/effect-ui-migration-log.md).
 	html: text("html").notNull(),
-	toc: text("toc", { mode: "json" }).$type<TocEntry[]>().notNull(),
+	toc: text("toc", { mode: "json" }).$type<readonly TocEntry[]>().notNull(),
+	// The body rendered when saved (see src/posts/content.ts): `doc` is the
+	// encoded Markdown document and `code` the highlighted code blocks. Null
+	// only for posts saved before these columns existed and not yet re-rendered
+	// (`bun run posts rerender`); readers render those on the fly.
+	doc: text("doc", { mode: "json" }),
+	code: text("code", { mode: "json" }),
 	status: text("status", { enum: ["draft", "published"] })
 		.notNull()
 		.default("draft"),

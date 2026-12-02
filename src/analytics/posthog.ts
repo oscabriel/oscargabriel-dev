@@ -8,7 +8,7 @@ import { SITE_HOST } from "@/lib/site";
 // come without attribution, the lighter of PostHog's two web-vitals bundles,
 // which is imported with the library rather than fetched from PostHog, since
 // external loading is off. Events go through /ingest on this origin (see
-// src/routes/ingest.$.ts) so they stay first-party. Cookieless: nothing is
+// src/server/ingest-route.ts) so they stay first-party. Cookieless: nothing is
 // stored in the browser, so there is no banner; PostHog counts a visitor by a
 // daily hash of IP and user agent, which needs Cookieless tracking switched on
 // in the project's Web analytics settings or the events are dropped. The cost

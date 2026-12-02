@@ -1,0 +1,45 @@
+name: Check
+
+# Checks only. Deploys stay manual (`bun run deploy`).
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.5"
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      # The lockfile pins Alchemy preview tarballs from pkg.alchemy.run, patched
+      # from patches/ (docs/issues/0001-effect-ui-preview-pins.md).
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Check format and lint
+        run: bun run check
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Test
+        run: bun test

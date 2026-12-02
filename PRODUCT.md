@@ -17,14 +17,15 @@ oscargabriel.dev is Oscar Gabriel's personal site: long-form technical writing p
 
 ## Operating Context
 
-- **Posts:** markdown, rendered to HTML with a table of contents when saved. Each post can have a header image with a caption; the six existing header images are film and animation stills (for example _Fantastic Planet_, _Treasure Planet_, _The Skeleton Dance_).
+- **Posts:** markdown, parsed into a document and highlighted, with a table of contents, when saved. Each post can have a header image with a caption; the six existing header images are film and animation stills (for example _Fantastic Planet_, _Treasure Planet_, _The Skeleton Dance_).
 - **Projects:** a list carried over from v1, each project linked to its GitHub repo.
 - **Admin:** a private, single-user writing tool behind Cloudflare Access. Here the author writes posts, previews them live, saves drafts, publishes and unpublishes, deletes posts, and uploads header images with alt text.
 
 ## Capabilities and Constraints
 
-- The site runs as a TanStack Start app on Cloudflare Workers, storing posts in D1 and images in R2.
-- The admin renders only in the browser (no SSR). Its API rejects any request not signed in through Access.
+- The site runs as an Effect UI app on Cloudflare Workers, storing posts in D1 and images in R2.
+- The admin's editor renders only in the browser; the server sends a bare shell. Its API rejects any request not signed in through Access.
+- Posts accept CommonMark plus GFM tables, strikethrough and autolinks. Raw HTML, footnotes, task lists and reference-style links are refused at save.
 - Saving a published post makes the edit live immediately; there is no separate draft copy of a published post.
 - Images accepted: PNG, JPEG, GIF, WebP and AVIF, up to 5 MiB. Every image requires alt text.
 
@@ -47,5 +48,5 @@ oscargabriel.dev is Oscar Gabriel's personal site: long-form technical writing p
 ## Product Principles
 
 - **Writing comes first.** The admin exists so the author can write and publish without friction. Every screen should get out of the way of the text.
-- **The reader gets a finished page.** Posts are rendered when saved, so readers only ever load stored HTML.
+- **The reader gets a finished page.** Posts are parsed and highlighted when saved, so the server sends readers a finished page.
 - **Only one person uses the admin.** There are no roles, teams or collaboration features, so none of them should be designed.

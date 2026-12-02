@@ -225,7 +225,7 @@ A paper-and-ink palette: off-white (`#fafafa`) and dark grey (`#2a2722`) with th
 
 **The Underline Rule.** Links in running text are ink with a faint-ink underline that darkens to ink on hover (150ms). Navigational links (titles, tabs, "Turn to") carry no underline at rest and gain one on hover. Underline offset is 0.18em, thickness 1px.
 
-**The Link Out Rule.** A link to another site opens in a new tab, so the reader's place in the book stays open; the site's own pages, by path or by full `https://oscargabriel.dev` URL, stay in the tab. `leavesSite` in `src/lib/site.ts` decides. In components the link is `LinkOut` (`src/components/link-out.tsx`), which also tells screen readers "(opens in a new tab)"; in posts the `links-out` extension in `src/posts/render.ts` adds the target when the post is rendered.
+**The Link Out Rule.** A link to another site opens in a new tab, so the reader's place in the book stays open; the site's own pages, by path or by full `https://oscargabriel.dev` URL, stay in the tab. `leavesSite` in `src/lib/site.ts` decides. In components the link is `LinkOut` (`src/components/link-out.ts`), which also tells screen readers "(opens in a new tab)"; in posts the link view in `src/components/post-body.ts` adds the target.
 
 ## Layout
 
@@ -283,9 +283,9 @@ The book's only call to action is a line of text with an arrow. At the foot of a
 
 ### Page Turn
 
-The one authored motion. Navigating to a different path runs a view transition (TanStack Router `defaultViewTransition: true`): the left leaf is named `book-leaf` and its group does not animate, so it holds still; the page itself turns on the **root** snapshot, which is always viewport-sized: the old page dims to 40% (`page-out`) while the new one wipes in from the fore-edge (`page-in`: `clip-path` from `inset(0 0 0 100%)` plus a 2rem slide), 360ms `cubic-bezier(0.2, 0, 0, 1)`. The root animations are scoped with `:root:has(.book-leaf)`, so pages outside the book (the admin) never turn. Under `prefers-reduced-motion` there is no animation.
+The one authored motion. Navigating to a different path runs a view transition (the root's `ChangedRoute` update in `src/app.ts` asks for one): the left leaf is named `book-leaf` and its group does not animate, so it holds still; the page itself turns on the **root** snapshot, which is always viewport-sized: the old page dims to 40% (`page-out`) while the new one wipes in from the fore-edge (`page-in`: `clip-path` from `inset(0 0 0 100%)` plus a 2rem slide), 360ms `cubic-bezier(0.2, 0, 0, 1)`. The root animations are scoped with `:root:has(.book-leaf)`, so pages outside the book (the admin) never turn. Under `prefers-reduced-motion` there is no animation.
 
-Hash-only navigations (section index links, heading anchors, back and forward between sections) never turn the page: `src/router.tsx` sets `router.shouldViewTransition = false` in an `onBeforeNavigate` subscriber whenever the path is unchanged. Below `md` no page turns at all: the leaf sits above the page with no fore-edge to turn from, so the same subscriber skips the transition and the new page replaces the old at once.
+Hash-only navigations (section index links, heading anchors, back and forward between sections) never turn the page: `ChangedRoute` asks for the transition only when the printed path changed. Below `md` no page turns at all: the leaf sits above the page with no fore-edge to turn from, so the root, which follows `(width < 48rem)`, skips the transition and the new page replaces the old at once.
 
 ### Code Insert
 
@@ -305,7 +305,7 @@ EB Garamond 1.25rem/1.6 (1.125rem below `md`), 1.25em between blocks. Unordered 
 
 ### Inputs / Buttons (admin only)
 
-The admin uses the shadcn primitives in `src/components/ui/` untouched, styled entirely by the token mapping: paper background, ink foreground and primary, wash for secondary/muted/accent, rule for borders and inputs, soft ink for the ring, 0.125rem radius. It sets everything except the preview in Jost (`--font-ui`): plain text at weight 450 with a default leading of 1.3, because the scale's line heights were set for Garamond. Since menus and dialogs render outside the layout, the rule keys on `html:has([data-admin])`. The preview (`[data-admin-preview]`) goes back to EB Garamond 400 with old-style figures, so it matches the published post exactly. The admin keeps the enlarged size scale. It gets no leaf, no tabs, no plates, no page turn and no identity of its own.
+The admin's controls are Effect UI kit components (and plain inputs) wrapped in `src/components/` (`button.ts`, `field.ts`, `toggle.ts`, `action-menu.ts`, `confirm-dialog.ts`) with the classes the old shadcn primitives had, styled entirely by the token mapping: paper background, ink foreground and primary, wash for secondary/muted/accent, rule for borders and inputs, soft ink for the ring, 0.125rem radius. It sets everything except the preview in Jost (`--font-ui`): plain text at weight 450 with a default leading of 1.3, because the scale's line heights were set for Garamond. Since menus and dialogs render outside the layout, the rule keys on `html:has([data-admin])`. The preview (`[data-admin-preview]`) goes back to EB Garamond 400 with old-style figures, so it matches the published post exactly. The admin keeps the enlarged size scale. It gets no leaf, no tabs, no plates, no page turn and no identity of its own.
 
 ## Do's and Don'ts
 

@@ -102,10 +102,13 @@ const accessEnv = Effect.gen(function* () {
 	};
 });
 
-export class Website extends Cloudflare.Website.Vite<Website>()(
+// Effect UI renders the pages in the Worker (src/entry.server.ts), and the
+// build writes /, /cv, /gallery and /404 as files the asset server answers.
+export class Website extends Cloudflare.Website.EffectUI<Website>()(
 	"Website",
 	Effect.gen(function* () {
 		const { stage } = yield* Alchemy.Stack;
+		const local = yield* Alchemy.ALCHEMY_DEV.pipe(Effect.orDie);
 
 		return {
 			dev: {
@@ -115,7 +118,17 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
 				// Local dev has no Access edge; act as a signed-in admin instead.
 				access: { identity: { email: "dev@localhost" } },
 			},
-			domain: stage === "prod" ? SITE_DOMAIN : undefined,
+			domain: stage === "prod" ? SITE_DOMAIN : null,
+			// A path that matches no file reaches the Worker, which renders the
+			// 404 itself. No `notFoundHandling: "404-page"`: with a Worker and
+			// `assets_navigation_prefers_asset_serving` (on from Alchemy's default
+			// compatibility date), it answers every browser navigation to a
+			// server-rendered page (/blog, posts, /projects, /watching, /admin)
+			// with 404.html and never calls the Worker. Under `alchemy dev` the
+			// asset server reads the project root, where index.html is the render
+			// template rather than a page, so it maps no path to an .html file
+			// there and the Worker renders them all.
+			assets: local ? { htmlHandling: "none" } : {},
 			env: {
 				MEDIA: Media,
 				DB: Database,

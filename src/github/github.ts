@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { flow } from "effect/Function";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -11,22 +12,26 @@ import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
-import { env } from "@/env";
+import { RepoStats } from "@/domain/project";
+import { WorkerEnv } from "@/env";
 
 // GitHub rejects API requests that have no User-Agent.
 const USER_AGENT = "oscargabriel.dev";
 const CACHE_TTL_SECONDS = 300;
-
-export const RepoStats = Schema.Struct({
-	stars: Schema.Int,
-	pushedAt: Schema.String,
-});
 
 // The fields we read from GET /repos/{owner}/{repo}; decoding drops the rest.
 const RepoResponse = Schema.Struct({
 	stargazers_count: Schema.Int,
 	pushed_at: Schema.String,
 });
+
+// KV failed to read or write. The cache is best effort, so this never leaves
+// the service.
+class RepoCacheError extends Data.TaggedError("RepoCacheError")<{
+	readonly cause: unknown;
+}> {}
+
+const RepoStatsJson = Schema.fromJsonString(RepoStats);
 
 export class GitHubError extends Schema.TaggedError<GitHubError>()(
 	"GitHubError",
@@ -39,6 +44,7 @@ export class GitHubError extends Schema.TaggedError<GitHubError>()(
 
 export class GitHub extends Context.Service<GitHub>()("app/GitHub", {
 	make: Effect.gen(function* () {
+		const env = yield* WorkerEnv;
 		const cache = env.REPO_CACHE;
 		const token = Redacted.make(env.GITHUB_TOKEN);
 
@@ -66,23 +72,30 @@ export class GitHub extends Context.Service<GitHub>()("app/GitHub", {
 		// it is what the page shows when GitHub can't be read. The cache is best
 		// effort: a failed read counts as a miss, and a failed write is ignored.
 		function readCache(key: string) {
-			return Effect.tryPromise(async () => await cache.get(key, "json")).pipe(
-				Effect.flatMap(Schema.decodeUnknownEffect(RepoStats)),
+			return Effect.tryPromise({
+				try: async () => await cache.get(key, "text"),
+				catch: (cause) => new RepoCacheError({ cause }),
+			}).pipe(
+				Effect.flatMap(Schema.decodeUnknownEffect(RepoStatsJson)),
 				Effect.option
 			);
 		}
 
-		function writeCache(
-			key: string,
-			stats: typeof RepoStats.Type,
-			ttlSeconds?: number
-		) {
+		function writeCache(key: string, stats: RepoStats, ttlSeconds?: number) {
 			const options =
 				ttlSeconds === undefined ? undefined : { expirationTtl: ttlSeconds };
 
-			return Effect.tryPromise(async () => {
-				await cache.put(key, JSON.stringify(stats), options);
-			}).pipe(Effect.ignore);
+			return Schema.encodeEffect(RepoStatsJson)(stats).pipe(
+				Effect.flatMap((json) =>
+					Effect.tryPromise({
+						try: async () => {
+							await cache.put(key, json, options);
+						},
+						catch: (cause) => new RepoCacheError({ cause }),
+					})
+				),
+				Effect.ignore
+			);
 		}
 
 		function fetchStats(owner: string, repo: string) {
@@ -110,10 +123,13 @@ export class GitHub extends Context.Service<GitHub>()("app/GitHub", {
 			return yield* fetchStats(owner, repo).pipe(
 				Effect.mapError((cause) => new GitHubError({ owner, repo, cause })),
 				Effect.tap((stats) =>
-					Effect.all([
-						writeCache(freshKey, stats, CACHE_TTL_SECONDS),
-						writeCache(lastKey, stats),
-					])
+					Effect.all(
+						[
+							writeCache(freshKey, stats, CACHE_TTL_SECONDS),
+							writeCache(lastKey, stats),
+						],
+						{ concurrency: "unbounded" }
+					)
 				),
 				// GitHub down: serve the last stats it gave, and hold them as the
 				// fresh copy too so every request doesn't retry. Only a repo that
