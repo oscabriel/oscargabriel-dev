@@ -1,0 +1,31 @@
+diff --git a/dist/effect-ui/cloudflare.js b/dist/effect-ui/cloudflare.js
+index dabbb0e3cd5a5edf3f15263a94eaf9afb61ad909..10c9ef5bc03a7e2d470a6681dfddc99cb4b8bdb4 100644
+--- a/dist/effect-ui/cloudflare.js
++++ b/dist/effect-ui/cloudflare.js
+@@ -14,7 +14,7 @@ import cloudflareVitePlugin from "@alchemy.run/cloudflare-runtime/vite";
+ const SPA = { notFoundHandling: "single-page-application" };
+ const NOT_FOUND_PAGE = { notFoundHandling: "404-page" };
+ /** The module `HtmlServerVite` builds as the `ssr` environment's input. */
+-const SERVER_ID = "virtual:@effect/ui/server";
++const SERVER_ID = "virtual:effect/ui/server";
+ /** The Worker that adapts it to a `fetch` handler. */
+ const WORKER_ID = "virtual:alchemy/effect-ui-worker";
+ /**
+@@ -35,7 +35,7 @@ const commonDirectory = (root, a, b) => {
+ /**
+ * Hand `HtmlServerVite`'s server to the Cloudflare plugin as the Worker.
+ *
+-* The plugin builds `virtual:@effect/ui/server`, which exports `handler`;
++* The plugin builds `virtual:effect/ui/server`, which exports `handler`;
+ * workerd wants a default export with `fetch`, so the Worker is a module that
+ * re-exports the server (the plugin's prerender step imports the built entry
+ * and reads `prerender` from it) and adds `fetch`. Without `serverOutDir` the
+@@ -43,7 +43,7 @@ const commonDirectory = (root, a, b) => {
+ *
+ * In dev the Worker renders every page in workerd, so the plugin's own Node
+ * middleware stands down; its `configureServer` still runs, since the
+-* `virtual:@effect/ui/document` template reads the dev server it records.
++* `virtual:effect/ui/document` template reads the dev server it records.
+ */
+ const htmlServerWorker = (options) => {
+ 	let serves = false;

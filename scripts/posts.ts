@@ -10,43 +10,54 @@
 //   bun run posts unpublish my-post
 //   bun run posts media                   # the media library, for headerImageId
 //   bun run posts upload cover.webp --alt="What the image shows"
+//   bun run posts rerender                # render every stored body again
 //
 // A file without an `id` creates a new draft when pushed. Each push sends the
 // `updatedAt` from the file, so it fails if the post changed on the site since
 // the pull; pull again, or pass --force to overwrite.
 //
-// It talks to https://oscargabriel.dev with the Access service token in
-// CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET. `--url=http://127.0.0.1:3005`
-// (or POSTS_URL) aims it at `bun run dev` instead, which needs no token.
+// It talks to the admin API (src/api/admin-api.ts) at https://oscargabriel.dev
+// with the Access service token in CF_ACCESS_CLIENT_ID and
+// CF_ACCESS_CLIENT_SECRET. `--url=http://127.0.0.1:3005` (or POSTS_URL) aims it
+// at `bun run dev` instead, which needs no token.
+//
+// `rerender` renders every post's stored body again with the current
+// renderer, filling the `doc` and `code` columns. Run it once after the deploy
+// that adds them (see docs/research/effect-ui-migration-log.md).
 
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { ORPCError, createORPCClient } from "@orpc/client";
-import { RPCLink } from "@orpc/client/fetch";
-import type {
-	InferRouterInputs,
-	InferRouterOutputs,
-	RouterClient,
-} from "@orpc/server";
+import * as Effect from "effect/Effect";
+import * as HttpApiClient from "effect/http-api/HttpApiClient";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
+import { AdminApi } from "@/api/admin-api";
+import { AccessDenied } from "@/domain/access";
+import type {
+	AdminPost,
+	AdminPostSummary,
+	PostDraft,
+	PostUpdate,
+} from "@/domain/post";
+import {
+	PostChanged,
+	PostIdNotFound,
+	SlugTaken,
+	UnsupportedMarkdown,
+} from "@/domain/post";
 import { SLUG } from "@/posts/slug";
-import type { adminRouter } from "@/rpc/admin-router";
 
-type AdminClient = RouterClient<typeof adminRouter>;
+type AdminClient = HttpApiClient.ForApi<typeof AdminApi>;
 
-type SaveInput = InferRouterInputs<typeof adminRouter>["posts"]["save"];
-
-type SavedPost = InferRouterOutputs<typeof adminRouter>["posts"]["save"];
-
-type PostSummary = InferRouterOutputs<
-	typeof adminRouter
->["posts"]["listAll"][number];
-
-type Fields = Omit<SaveInput, "id" | "baseUpdatedAt">;
+type Fields = PostDraft;
 
 const DEFAULT_URL = "https://oscargabriel.dev";
 const POSTS_DIR = "posts";
@@ -61,6 +72,8 @@ interface PostFile {
 }
 
 // A mistake the person running the command can fix; printed without a trace.
+// Thrown and caught in plain async code, never in an Effect.
+// oxlint-disable-next-line effecttsgo/extends-native-error
 class UsageError extends Error {
 	override name = "UsageError";
 }
@@ -193,7 +206,7 @@ function parseFile(text: string, where: string): PostFile {
 	};
 }
 
-function fromSaved(post: SavedPost): PostFile {
+function fromSaved(post: AdminPost): PostFile {
 	return {
 		id: post.id,
 		status: post.status,
@@ -231,51 +244,85 @@ const ACCESS_HELP =
 	"(`bun x varlock run --inject vars -- alchemy state read oscargabriel-dev/prod/AgentToken`), " +
 	"or pass --url=http://127.0.0.1:3005 to use the dev server.";
 
-// Access answers a missing or wrong token with a redirect to its login page
-// or an HTML error, neither of which oRPC can read. Say what happened instead.
-async function fetchThroughAccess(
-	url: string,
-	init: RequestInit
-): Promise<Response> {
-	const response = await fetch(url, { ...init, redirect: "manual" });
-
-	const isJson =
-		response.headers.get("content-type")?.includes("json") ?? false;
-
-	const isRedirect = response.status >= 300 && response.status < 400;
-
-	if (isRedirect || (!response.ok && !isJson)) {
-		throw new UsageError(
-			`Cloudflare Access turned the request away (HTTP ${response.status}). ${ACCESS_HELP}`
-		);
-	}
-
-	return response;
+interface AccessHeaders {
+	readonly "cf-access-client-id": string;
+	readonly "cf-access-client-secret": string;
 }
 
-function connect(baseUrl: string): AdminClient {
+const REDIRECTION_FIRST = 300;
+const REDIRECTION_END = 400;
+
+// Access answers a missing or wrong token with a redirect to its login page
+// or an HTML error, neither of which the API client can read. Say what
+// happened instead. A defect, so it reaches `main` as the UsageError itself.
+function refuseAccessPages(response: HttpClientResponse.HttpClientResponse) {
+	const isJson = response.headers["content-type"]?.includes("json") ?? false;
+
+	const isRedirect =
+		response.status >= REDIRECTION_FIRST && response.status < REDIRECTION_END;
+
+	const isOk = response.status < REDIRECTION_FIRST;
+
+	return isRedirect || (!isOk && !isJson)
+		? Effect.die(
+				new UsageError(
+					`Cloudflare Access turned the request away (HTTP ${response.status}). ${ACCESS_HELP}`
+				)
+			)
+		: Effect.void;
+}
+
+// The service token's headers, or none when it isn't set (the dev server needs
+// none).
+function accessHeaders(): Readonly<Partial<AccessHeaders>> {
 	const clientId = process.env.CF_ACCESS_CLIENT_ID ?? "";
 	const clientSecret = process.env.CF_ACCESS_CLIENT_SECRET ?? "";
 
-	const headers: Record<string, string> =
-		clientId !== "" && clientSecret !== ""
-			? {
-					"cf-access-client-id": clientId,
-					"cf-access-client-secret": clientSecret,
-				}
-			: {};
+	if (clientId === "" || clientSecret === "") {
+		return {};
+	}
 
-	return createORPCClient(
-		new RPCLink({
-			origin: new URL(baseUrl).origin,
-			url: "/api/admin/rpc",
-			headers,
-			fetch: fetchThroughAccess,
-		})
+	return {
+		"cf-access-client-id": clientId,
+		"cf-access-client-secret": clientSecret,
+	};
+}
+
+// A redirect is answered, not followed, so Access's login page is noticed.
+const NoRedirects = FetchHttpClient.layer.pipe(
+	Layer.provide(
+		Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" })
+	)
+);
+
+async function connect(baseUrl: string): Promise<AdminClient> {
+	const headers = accessHeaders();
+
+	return await Effect.runPromise(
+		HttpApiClient.make(AdminApi, {
+			baseUrl: new URL(baseUrl).origin,
+			transformClient: (client) =>
+				client.pipe(
+					HttpClient.mapRequest(HttpClientRequest.setHeaders(headers)),
+					HttpClient.transformResponse(Effect.tap(refuseAccessPages))
+				),
+		}).pipe(
+			// This script is its own entry point.
+			Effect.provide(NoRedirects)
+		)
 	);
 }
 
-function findBySlug(posts: readonly PostSummary[], slug: string): PostSummary {
+// Runs one API call. A failure rejects with the API's own error (PostChanged,
+// SlugTaken and so on), for the commands to explain.
+async function call<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
+	return await Effect.runPromise(effect);
+}
+
+function findBySlug(
+	posts: readonly AdminPostSummary[],
+	slug: string
+): AdminPostSummary {
 	const post = posts.find((candidate) => candidate.slug === slug);
 
 	if (post === undefined) {
@@ -302,7 +349,7 @@ function formatDate(date: Date | null): string {
 }
 
 async function list(client: AdminClient, { flags }: Options) {
-	const posts = await client.posts.listAll();
+	const posts = await call(client.posts.list());
 
 	if (flags.has("json")) {
 		say(JSON.stringify(posts, null, 2));
@@ -328,7 +375,7 @@ async function pullOne(
 	out: string,
 	force: boolean
 ) {
-	const post = await client.posts.byId({ id });
+	const post = await call(client.posts.byId({ params: { id } }));
 	const text = renderFile(fromSaved(post));
 
 	if (!force && existsSync(out)) {
@@ -350,7 +397,7 @@ async function pullOne(
 }
 
 async function pull(client: AdminClient, { args, flags, values }: Options) {
-	const posts = await client.posts.listAll();
+	const posts = await call(client.posts.list());
 	const slugs = flags.has("all") ? posts.map((post) => post.slug) : args;
 
 	if (slugs.length === 0) {
@@ -377,7 +424,7 @@ async function pull(client: AdminClient, { args, flags, values }: Options) {
 }
 
 async function pushNew(client: AdminClient, file: string, local: PostFile) {
-	const saved = await client.posts.save(local.fields);
+	const saved = await call(client.posts.create({ payload: local.fields }));
 	await writeFile(file, renderFile(fromSaved(saved)));
 	say(`created draft ${saved.slug} (id ${saved.id}); ${file} now has its id`);
 }
@@ -399,7 +446,7 @@ async function pushOne(client: AdminClient, file: string, flags: Set<string>) {
 		);
 	}
 
-	const remote = await client.posts.byId({ id: local.id });
+	const remote = await call(client.posts.byId({ params: { id: local.id } }));
 
 	if (sameFields(local.fields, remote)) {
 		say(`${remote.slug}: no changes`);
@@ -414,11 +461,16 @@ async function pushOne(client: AdminClient, file: string, flags: Set<string>) {
 		);
 	}
 
-	const saved = await client.posts.save({
-		...local.fields,
-		id: local.id,
-		baseUpdatedAt: force ? undefined : local.updatedAt,
-	});
+	// The file's `updatedAt` is the conflict base: the save fails with
+	// PostChanged if the post moved on since. --force leaves it out.
+	const update: PostUpdate =
+		force || local.updatedAt === undefined
+			? local.fields
+			: { ...local.fields, baseUpdatedAt: local.updatedAt };
+
+	const saved = await call(
+		client.posts.update({ params: { id: local.id }, payload: update })
+	);
 
 	await writeFile(file, renderFile(fromSaved(saved)));
 	say(
@@ -440,12 +492,16 @@ async function pushOrExplain(
 
 		return undefined;
 	} catch (error) {
-		if (error instanceof ORPCError && error.code === "PRECONDITION_FAILED") {
+		if (error instanceof PostChanged) {
 			return `${file}: the post changed on the site since this file was pulled. Pull it again (with --out to compare), or push with --force to overwrite it.`;
 		}
 
-		if (error instanceof ORPCError && error.code === "CONFLICT") {
+		if (error instanceof SlugTaken) {
 			return `${file}: another post already uses that slug.`;
+		}
+
+		if (error instanceof UnsupportedMarkdown) {
+			return `${file}: the body has Markdown the site can't render, at line ${error.line} of the body: ${error.message}`;
 		}
 
 		if (error instanceof UsageError) {
@@ -477,7 +533,7 @@ async function push(client: AdminClient, { args, flags }: Options) {
 // since publishing publishes the saved post, not the file.
 async function resolveTarget(client: AdminClient, target: string) {
 	if (!target.endsWith(".md")) {
-		const { id } = findBySlug(await client.posts.listAll(), target);
+		const { id } = findBySlug(await call(client.posts.list()), target);
 
 		return { id, file: undefined };
 	}
@@ -488,7 +544,7 @@ async function resolveTarget(client: AdminClient, target: string) {
 		throw new UsageError(`${target} has no id yet. Push it first.`);
 	}
 
-	const remote = await client.posts.byId({ id: local.id });
+	const remote = await call(client.posts.byId({ params: { id: local.id } }));
 
 	if (!sameFields(local.fields, remote)) {
 		throw new UsageError(
@@ -514,8 +570,8 @@ async function setStatus(
 
 	const result =
 		status === "published"
-			? await client.posts.publish({ id })
-			: await client.posts.unpublish({ id });
+			? await call(client.posts.publish({ params: { id } }))
+			: await call(client.posts.unpublish({ params: { id } }));
 
 	if (file !== undefined) {
 		await writeFile(
@@ -532,7 +588,7 @@ async function setStatus(
 }
 
 async function media(client: AdminClient, { flags }: Options) {
-	const files = await client.media.list();
+	const files = await call(client.media.list());
 
 	if (flags.has("json")) {
 		say(JSON.stringify(files, null, 2));
@@ -557,11 +613,31 @@ async function upload(client: AdminClient, { args, values }: Options) {
 		);
 	}
 
-	const file = new File([await readFile(source)], path.basename(source));
-	const saved = await client.media.upload({ file, alt });
+	const form = new FormData();
+
+	form.append(
+		"file",
+		new File([await readFile(source)], path.basename(source))
+	);
+	form.append("alt", alt);
+
+	const saved = await call(client.media.upload({ payload: form }));
 	say(
 		`uploaded ${source} as media ${saved.id}; set headerImageId: ${saved.id} to use it`
 	);
+}
+
+// Renders every stored post again; safe to repeat. Posts whose body the
+// parser rejects keep their old rendering and are listed.
+async function rerender(client: AdminClient) {
+	const report = await call(client.posts.rerender());
+
+	say(`rendered ${report.rendered} posts`);
+
+	for (const failure of report.failed) {
+		warn(`${failure.slug} (id ${failure.id}): ${failure.message}`);
+		process.exitCode = 1;
+	}
 }
 
 function commandNamed(name: string): Command | undefined {
@@ -598,6 +674,10 @@ function commandNamed(name: string): Command | undefined {
 			return upload;
 		}
 
+		case "rerender": {
+			return rerender;
+		}
+
 		default: {
 			return undefined;
 		}
@@ -627,13 +707,19 @@ function parseArgs(argv: readonly string[]): Options {
 	return { args, flags, values };
 }
 
+function isTaggedError(error: unknown): error is Error & { _tag: string } {
+	return (
+		error instanceof Error && "_tag" in error && typeof error._tag === "string"
+	);
+}
+
 async function main() {
 	const [name = "help", ...rest] = process.argv.slice(2);
 	const command = commandNamed(name);
 
 	if (command === undefined) {
 		say(
-			"Commands: list, pull <slug…|--all>, push <file…>, publish <slug|file>, unpublish <slug|file>, media, upload <image> --alt=…"
+			"Commands: list, pull <slug…|--all>, push <file…>, publish <slug|file>, unpublish <slug|file>, media, upload <image> --alt=…, rerender"
 		);
 		say("Flags: --url=…, --force, --live, --json, --out=…");
 
@@ -648,14 +734,22 @@ async function main() {
 		options.values.get("url") ?? (fromEnv === "" ? DEFAULT_URL : fromEnv);
 
 	try {
-		await command(connect(baseUrl), options);
+		await command(await connect(baseUrl), options);
 	} catch (error) {
 		if (error instanceof UsageError) {
 			warn(error.message);
-		} else if (error instanceof ORPCError && error.code === "UNAUTHORIZED") {
+		} else if (error instanceof AccessDenied) {
 			warn(`The site didn't accept these credentials. ${ACCESS_HELP}`);
-		} else if (error instanceof ORPCError) {
-			warn(`${error.code}: ${error.message}`);
+		} else if (error instanceof PostIdNotFound) {
+			warn(`No post has the id ${error.id}.`);
+		} else if (error instanceof UnsupportedMarkdown) {
+			warn(
+				`The body has Markdown the site can't render, at line ${error.line}: ${error.message}`
+			);
+		} else if (isTaggedError(error)) {
+			// Any other API or transport error (UploadTooLarge, UnsupportedImage,
+			// a network failure…) gets one line, as the oRPC CLI printed.
+			warn(`${error._tag}: ${error.message}`);
 		} else {
 			throw error;
 		}

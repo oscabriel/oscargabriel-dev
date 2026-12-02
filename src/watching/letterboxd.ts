@@ -1,5 +1,6 @@
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
@@ -9,8 +10,10 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
-import { env } from "@/env";
-import { DiaryEntry, parseDiary } from "@/watching/feed";
+import type { Diary } from "@/domain/diary";
+import { DiaryEntry } from "@/domain/diary";
+import { WorkerEnv } from "@/env";
+import { parseDiary } from "@/watching/feed";
 
 export const LETTERBOXD_USERNAME = "oscabriel";
 export const LETTERBOXD_PROFILE = `https://letterboxd.com/${LETTERBOXD_USERNAME}/`;
@@ -33,6 +36,14 @@ const CachedDiary = Schema.Struct({
 	fetchedAt: Schema.Finite,
 	entries: Schema.Array(DiaryEntry),
 });
+
+const CachedDiaryJson = Schema.fromJsonString(CachedDiary);
+
+// KV failed to read or write. The cache is best effort, so this never leaves
+// the service.
+class DiaryCacheError extends Data.TaggedError("DiaryCacheError")<{
+	readonly cause: unknown;
+}> {}
 
 export class LetterboxdError extends Schema.TaggedError<LetterboxdError>()(
 	"LetterboxdError",
@@ -58,7 +69,7 @@ export class Letterboxd extends Context.Service<Letterboxd>()(
 	"app/Letterboxd",
 	{
 		make: Effect.gen(function* () {
-			const cache = env.REPO_CACHE;
+			const cache = (yield* WorkerEnv).REPO_CACHE;
 
 			const client = (yield* HttpClient.HttpClient).pipe(
 				HttpClient.mapRequest(
@@ -75,22 +86,31 @@ export class Letterboxd extends Context.Service<Letterboxd>()(
 			);
 
 			// The cache is best effort: a failed read counts as a miss, and a failed write is ignored.
-			const readCache = Effect.tryPromise(
-				async () => await cache.get(CACHE_KEY, "json")
-			).pipe(
-				Effect.flatMap(Schema.decodeUnknownEffect(CachedDiary)),
+			const readCache = Effect.tryPromise({
+				try: async () => await cache.get(CACHE_KEY, "text"),
+				catch: (cause) => new DiaryCacheError({ cause }),
+			}).pipe(
+				Effect.flatMap(Schema.decodeUnknownEffect(CachedDiaryJson)),
 				Effect.option
 			);
 
-			function writeCache(
-				fetchedAt: number,
-				entries: readonly (typeof DiaryEntry.Type)[]
-			) {
-				return Effect.tryPromise(async () => {
-					await cache.put(CACHE_KEY, JSON.stringify({ fetchedAt, entries }), {
-						expirationTtl: KEEP_SECONDS,
-					});
-				}).pipe(Effect.ignore);
+			function writeCache(fetchedAt: number, entries: readonly DiaryEntry[]) {
+				return Schema.encodeEffect(CachedDiaryJson)({
+					fetchedAt,
+					entries,
+				}).pipe(
+					Effect.flatMap((json) =>
+						Effect.tryPromise({
+							try: async () => {
+								await cache.put(CACHE_KEY, json, {
+									expirationTtl: KEEP_SECONDS,
+								});
+							},
+							catch: (cause) => new DiaryCacheError({ cause }),
+						})
+					),
+					Effect.ignore
+				);
 			}
 
 			const fetchDiary = client.get(FEED_URL).pipe(
@@ -137,27 +157,29 @@ export class Letterboxd extends Context.Service<Letterboxd>()(
 			// The diary, newest first, and whether the newest watch was today or
 			// yesterday: worked out per request, since the copy can be an hour old.
 			// The page still renders with no copy at all; it just says so.
-			const diary = Effect.fn("Letterboxd.diary")(function* () {
-				const now = yield* Clock.currentTimeMillis;
+			const diary = Effect.fn("Letterboxd.diary")(
+				function* (): Effect.fn.Return<Diary> {
+					const now = yield* Clock.currentTimeMillis;
 
-				const list = yield* entries(now).pipe(
-					Effect.catchTag("LetterboxdError", (error) =>
-						Effect.logWarning("Letterboxd diary unavailable", error).pipe(
-							Effect.as(null)
+					const list = yield* entries(now).pipe(
+						Effect.catchTag("LetterboxdError", (error) =>
+							Effect.logWarning("Letterboxd diary unavailable", error).pipe(
+								Effect.as(null)
+							)
 						)
-					)
-				);
+					);
 
-				const latest = list?.[0];
+					const latest = list?.[0];
 
-				return {
-					profile: LETTERBOXD_PROFILE,
-					available: list !== null,
-					entries: list ?? [],
-					latestIsRecent:
-						latest !== undefined && isRecent(latest.watchedOn, now),
-				};
-			});
+					return {
+						profile: LETTERBOXD_PROFILE,
+						available: list !== null,
+						entries: list ?? [],
+						latestIsRecent:
+							latest !== undefined && isRecent(latest.watchedOn, now),
+					};
+				}
+			);
 
 			return { diary };
 		}),

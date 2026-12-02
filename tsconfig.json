@@ -1,15 +1,15 @@
 {
 	"$schema": "./node_modules/@effect/tsgo/schema.json",
-	"include": ["**/*.ts", "**/*.tsx"],
+	"include": ["**/*.ts"],
+	"exclude": ["node_modules", "dist"],
 	"compilerOptions": {
 		"target": "ES2022",
-		"jsx": "react-jsx",
 		"module": "ESNext",
 		"paths": {
 			"@/*": ["./src/*"]
 		},
 		"lib": ["ES2022", "DOM", "DOM.Iterable"],
-		"types": ["vite/client", "@cloudflare/workers-types"],
+		"types": ["vite/client", "@cloudflare/workers-types", "bun"],
 		/* Bundler mode */
 		"moduleResolution": "bundler",
 		"allowImportingTsExtensions": true,
@@ -18,12 +18,23 @@
 		/* Linting */
 		"skipLibCheck": true,
 		"strict": true,
+		"exactOptionalPropertyTypes": true,
 		"noFallthroughCasesInSwitch": true,
 		"noUncheckedSideEffectImports": true,
 		"plugins": [
 			{
 				"name": "@effect/language-service",
-				"allowedUnstableApis": ["effect/http", "@effect/sql-d1/D1Client"]
+				"allowedExperimentalApis": ["effect/ui", "@effect/ui-devtools"],
+				"allowedUnstableApis": [
+					"effect/ui",
+					"effect/http",
+					"effect/http-api",
+					"effect/jose",
+					"effect/reactivity",
+					"effect/crypto",
+					"effect/ByteSize",
+					"@effect/sql-d1/D1Client"
+				]
 			}
 		]
 	}

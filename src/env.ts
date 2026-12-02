@@ -1,15 +1,37 @@
-import * as cf from "cloudflare:workers";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 
 import type { WebsiteEnv } from "../alchemy.run.ts";
 
-// In development mode with TanStack Start, `import { env } from "cloudflare:workers"` does not work at the top level.
-// As a workaround, we use a proxy to access the env object.
-/* oxlint-disable typescript/no-unsafe-type-assertion */
-// SAFETY: every read is forwarded to `cf.env`, which Alchemy fills with the bindings WebsiteEnv describes.
-export const env = new Proxy({} as WebsiteEnv, {
-	get(_, prop) {
-		// SAFETY: `prop` is a WebsiteEnv key, since callers only see the WebsiteEnv type
-		return cf.env[prop as keyof typeof cf.env];
-	},
-});
-/* oxlint-enable typescript/no-unsafe-type-assertion */
+// Types `env` from `cloudflare:workers` as the bindings Alchemy hands the
+// Worker. `Cloudflare.Env` is a global namespace interface in workers-types,
+// so merging into it is the only way to type the module without a cast.
+/* oxlint-disable typescript/no-namespace, typescript/no-empty-interface, typescript/no-empty-object-type */
+declare global {
+	namespace Cloudflare {
+		interface Env extends WebsiteEnv {}
+	}
+}
+/* oxlint-enable typescript/no-namespace, typescript/no-empty-interface, typescript/no-empty-object-type */
+
+// `cloudflare:workers` exists only inside workerd. The build imports the server
+// entry in Node to prerender pages, so nothing may import it at module load:
+// each request asks for it here instead. The module system caches it, so every
+// call after the first is cheap.
+export async function loadWorkerEnv(): Promise<WebsiteEnv> {
+	const { env } = await import("cloudflare:workers");
+
+	return env;
+}
+
+// The Worker's bindings, for Effect code. Provide `WorkerEnv.layer` in the
+// per-request scope that builds the services reading it.
+export class WorkerEnv extends Context.Service<WorkerEnv, WebsiteEnv>()(
+	"app/WorkerEnv",
+	{
+		make: Effect.promise(loadWorkerEnv),
+	}
+) {
+	static readonly layer = Layer.effect(this, this.make);
+}

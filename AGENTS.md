@@ -1,3 +1,34 @@
+# oscargabriel.dev
+
+A personal site on Effect v4 and Effect UI, deployed to Cloudflare Workers with Alchemy. `README.md` has the stack and commands, `PRODUCT.md` the product intent, `DESIGN.md` the visual system.
+
+## Read before writing code
+
+- **Effect UI:** it ships inside `effect` (4.2+). The guide is `node_modules/effect/ai-docs/src/90_ui/`: `index.md`, then each chapter's `LLMS.md` (components, queries, Commands, the router, SSR and hydration, Markdown, testing). The kit is chapter `11_kit/`; its source is `node_modules/effect/dist/ui/kit/`.
+- **Effect:** `node_modules/effect/AGENTS.md` covers services, layers, Schema, errors, `HttpApi` and the rest of the library.
+- **Imports:** `effect/ui`, `effect/ui/html` and `effect/ui/kit`. There is no `@effect/ui` package any more; only the DevTools are separate (`@effect/ui-devtools`).
+- **Pins:** `effect`, the `@effect/*` packages and `@effect/ui-devtools` are exactly `4.2.0`, kept to one copy by `overrides`. Alchemy is a preview build with a patch in `patches/` (`docs/issues/0001-effect-ui-preview-pins.md`); don't move either without reading that issue.
+
+## Where things live
+
+- `src/entry.server.ts` and `src/entry.client.ts`: the Worker's routes and prerender list, and hydration. `src/routes.ts` lists every URL; `src/app.ts` is the root component.
+- `src/pages/`: one component per page. `src/components/`: shared view functions and the styled kit wrappers. `src/admin/`: the editor, loaded lazily and never on the server.
+- `src/api/` (HttpApi definitions), `src/server/` (handlers, Access, page rendering), `src/domain/` (Schemas shared with the browser), `src/queries/` (Query services).
+- `src/posts/content.ts` parses and highlights a post when it is saved; `src/components/post-body.ts` draws the stored result.
+- `test/`: `bun test`. Server tests run the real routes over fakes in `test/support/`; UI tests use Effect UI's Play and `ssr` harnesses.
+
+## Rules that bite
+
+- Never import `cloudflare:workers` at the top of a module: the build imports the server in Node to prerender. Use `WorkerEnv` or `loadWorkerEnv()` from `src/env.ts`.
+- Build D1, R2 and KV services per request (`src/server/request-services.ts`); provide layers at the entry points only (`effecttsgo/strict-effect-provide`).
+- DOM reads, listeners and observers go in a `Mount`, reached through the element's `ownerDocument`, so tests stay DOM-free.
+- View helpers are `function` declarations (`func-style`), not the `const View = (h) => …` arrows in Effect UI's guide.
+- Server-only modules (`src/server`, `src/db`, `src/env.ts`, Drizzle) must not reach the client bundle; the build fails if they do.
+- New pages get head assertions in `test/head.test.ts` and a row in `test/ui/ssr.test.ts`.
+- Comments are welcome where the why isn't obvious.
+
+---
+
 # Ultracite Code Standards
 
 This project uses **Ultracite**, a zero-config preset that enforces strict code quality standards through automated formatting and linting.

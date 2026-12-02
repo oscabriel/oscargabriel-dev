@@ -17,3 +17,22 @@ export function wasOpened(slug: string): boolean {
 		return false;
 	}
 }
+
+// Every post this reader has opened, for the contents page to mark at once.
+export function openedSlugs(): string[] {
+	try {
+		const slugs: string[] = [];
+
+		for (let index = 0; index < localStorage.length; index += 1) {
+			const key = localStorage.key(index);
+
+			if (key?.startsWith(OPENED_PREFIX) === true) {
+				slugs.push(key.slice(OPENED_PREFIX.length));
+			}
+		}
+
+		return slugs;
+	} catch {
+		return [];
+	}
+}

@@ -1,3 +1,8 @@
+// The pre-Effect-UI renderer: Markdown to an HTML string, for the `html`
+// column only. Readers get src/posts/content.ts's document instead. It stays,
+// with @tanstack/markdown, until that column is dropped after the prod
+// backfill; test/posts/content.test.ts also uses it to prove heading ids
+// match what earlier posts linked to.
 import type {
 	HtmlRenderContext,
 	LinkNode,
@@ -17,7 +22,7 @@ import { language as tsx } from "@twinkleplop/tsx";
 import { language as typescript } from "@twinkleplop/typescript";
 import GithubSlugger from "github-slugger";
 
-import type { TocEntry } from "@/db/schema";
+import type { TocEntry } from "@/domain/post";
 import { leavesSite } from "@/lib/site";
 
 export interface RenderedPost {

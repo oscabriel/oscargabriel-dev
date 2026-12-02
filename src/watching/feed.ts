@@ -1,18 +1,4 @@
-import * as Schema from "effect/Schema";
-
-// One diary entry from a Letterboxd member's RSS feed.
-export const DiaryEntry = Schema.Struct({
-	id: Schema.String,
-	title: Schema.String,
-	year: Schema.NullOr(Schema.Int),
-	// Half stars out of five, so 3.5 is ★★★½; null when the watch went unrated.
-	rating: Schema.NullOr(Schema.Finite),
-	rewatch: Schema.Boolean,
-	// The calendar day the member logged, "YYYY-MM-DD", with no time or zone.
-	watchedOn: Schema.String,
-	url: Schema.String,
-	poster: Schema.NullOr(Schema.String),
-});
+import type { DiaryEntry } from "@/domain/diary";
 
 const ITEM = /<item>(?<body>[\s\S]*?)<\/item>/gu;
 const CDATA = /^<!\[CDATA\[(?<text>[\s\S]*)\]\]>$/u;
@@ -111,7 +97,7 @@ function nonEmpty(value: string | undefined): value is string {
 	return value !== undefined && value !== "";
 }
 
-function parseItem(item: string): typeof DiaryEntry.Type | null {
+function parseItem(item: string): DiaryEntry | null {
 	const watchedOn = tag(item, "letterboxd:watchedDate");
 	const title = tag(item, "letterboxd:filmTitle");
 	const url = tag(item, "link");
@@ -144,8 +130,8 @@ function parseItem(item: string): typeof DiaryEntry.Type | null {
 }
 
 // Lists and other non-diary items carry no watched date, and are skipped.
-export function parseDiary(xml: string): (typeof DiaryEntry.Type)[] {
-	const entries: (typeof DiaryEntry.Type)[] = [];
+export function parseDiary(xml: string): DiaryEntry[] {
+	const entries: DiaryEntry[] = [];
 
 	for (const match of xml.matchAll(ITEM)) {
 		const entry = parseItem(match.groups?.body ?? "");
