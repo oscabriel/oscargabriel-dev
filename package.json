@@ -15,9 +15,9 @@
 		"test": "bun test"
 	},
 	"dependencies": {
-		"@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/-/ade1fe4c7bd6375f7032dd8cb3a4d56032bc4a43c7908fb3e1f2cbf9ff990811.tgz",
-		"@alchemy.run/drizzle": "https://pkg.alchemy.run/@alchemy.run/drizzle/-/b3d2cd6640669667870ad02fd2cf0a3884a9ec9937e881ed8208c70c32cb7def.tgz",
-		"@alchemy.run/frontend-frameworks": "https://pkg.alchemy.run/@alchemy.run/frontend-frameworks/-/a17ad264edfafde8e5a5022e1a209cde1da2f481720a4552fdfed7c194dffc17.tgz",
+		"@alchemy.run/cloudflare": "2.0.0-beta.88",
+		"@alchemy.run/drizzle": "2.0.0-beta.88",
+		"@alchemy.run/frontend-frameworks": "2.0.0-beta.88",
 		"@effect/platform-bun": "4.2.0",
 		"@effect/platform-node": "4.2.0",
 		"@effect/sql-d1": "4.2.0",
@@ -35,39 +35,33 @@
 		"@twinkleplop/theme-github": "0.2.7",
 		"@twinkleplop/tsx": "0.1.10",
 		"@twinkleplop/typescript": "0.1.10",
-		"alchemy": "https://pkg.alchemy.run/alchemy/-/33bcca1d3025de4d85c0d4a9b6ba9e9132b73e159baa14ed51a4f9a704fe5b54.tgz",
+		"alchemy": "2.0.0-beta.88",
 		"drizzle-orm": "1.0.0-rc.5",
 		"effect": "4.2.0",
 		"github-slugger": "2.0.0",
-		"posthog-js": "1.456.7",
+		"posthog-js": "1.457.5",
 		"tailwindcss": "4.3.5",
 		"tw-animate-css": "1.4.0",
 		"varlock": "1.25.0"
 	},
 	"devDependencies": {
-		"@cloudflare/workers-types": "5.20261201.1",
-		"@effect/tsgo": "0.74.1",
+		"@cloudflare/workers-types": "5.20261202.1",
+		"@effect/tsgo": "0.74.4",
 		"@effect/ui-devtools": "4.2.0",
 		"@happy-dom/global-registrator": "21.0.4",
-		"@oxlint/plugins": "1.95.0",
+		"@oxlint/plugins": "1.96.0",
 		"@types/bun": "1.4.5",
 		"@types/node": "26.6.11",
 		"drizzle-kit": "1.0.0-rc.5",
 		"happy-dom": "21.0.4",
 		"oxfmt": "0.81.0",
-		"oxlint": "1.95.0",
+		"oxlint": "1.96.0",
 		"oxlint-tsgolint": "7.0.2009",
 		"typescript": "7.0.2",
 		"ultracite": "8.3.2",
 		"vite": "8.4.1"
 	},
 	"overrides": {
-		"@effect/platform-bun": "4.2.0",
-		"@effect/platform-node": "4.2.0",
-		"@effect/sql-d1": "4.2.0",
 		"effect": "4.2.0"
-	},
-	"patchedDependencies": {
-		"@alchemy.run/frontend-frameworks@https://pkg.alchemy.run/@alchemy.run/frontend-frameworks/-/a17ad264edfafde8e5a5022e1a209cde1da2f481720a4552fdfed7c194dffc17.tgz": "patches/alchemy-frontend-frameworks-effect-ui.patch"
 	}
 }

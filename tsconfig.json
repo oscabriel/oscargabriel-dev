@@ -24,6 +24,9 @@
 		"plugins": [
 			{
 				"name": "@effect/language-service",
+				"diagnosticSeverity": {
+					"schemaClassMissingBrand": "off"
+				},
 				"allowedExperimentalApis": ["effect/ui", "@effect/ui-devtools"],
 				"allowedUnstableApis": [
 					"effect/ui",

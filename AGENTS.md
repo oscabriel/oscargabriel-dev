@@ -7,7 +7,7 @@ A personal site on Effect v4 and Effect UI, deployed to Cloudflare Workers with 
 - **Effect UI:** it ships inside `effect` (4.2+). The guide is `node_modules/effect/ai-docs/src/90_ui/`: `index.md`, then each chapter's `LLMS.md` (components, queries, Commands, the router, SSR and hydration, Markdown, testing). The kit is chapter `11_kit/`; its source is `node_modules/effect/dist/ui/kit/`.
 - **Effect:** `node_modules/effect/AGENTS.md` covers services, layers, Schema, errors, `HttpApi` and the rest of the library.
 - **Imports:** `effect/ui`, `effect/ui/html` and `effect/ui/kit`. There is no `@effect/ui` package any more; only the DevTools are separate (`@effect/ui-devtools`).
-- **Pins:** `effect`, the `@effect/*` packages and `@effect/ui-devtools` are exactly `4.2.0`, kept to one copy by `overrides`. Alchemy is a preview build with a patch in `patches/` (`docs/issues/0001-effect-ui-preview-pins.md`); don't move either without reading that issue.
+- **Pins:** `effect`, the `@effect/*` packages and `@effect/ui-devtools` are exactly `4.2.0` (`effect` kept to one copy by `overrides`). Alchemy (`alchemy`, `@alchemy.run/*`) is pinned to `2.0.0-beta.88` on npm.
 
 ## Where things live
 

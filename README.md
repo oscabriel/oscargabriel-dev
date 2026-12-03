@@ -13,8 +13,6 @@ My personal site: writing, projects, and a CV.
 - **Analytics:** [PostHog](https://posthog.com), cookieless, proxied through `/ingest`
 - **Tooling:** Bun, TypeScript 7 with the Effect language service, [Ultracite](https://www.ultracite.ai) (Oxlint + Oxfmt) with Effect's lint rules, `bun test`, [Varlock](https://varlock.dev) for env
 
-Alchemy is pinned to a preview build, patched for Effect 4.2's module ids, until a release supports `effect/ui`; see `docs/issues/0001-effect-ui-preview-pins.md`.
-
 ## Develop
 
 ```sh
