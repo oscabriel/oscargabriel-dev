@@ -56,10 +56,10 @@ export function PostArticle<M>(
 ) {
 	return h.article.class("max-w-prose").children(
 		h.header.children(
-			// Set flush on both edges like the body, but never hyphenated.
+			// Justifying a short line can leave huge gaps between words on phones.
 			h.h1
 				.class(
-					"text-justify text-4xl leading-tight font-medium tracking-tight text-ink md:text-5xl"
+					"text-4xl leading-tight font-medium tracking-tight text-balance text-ink md:text-5xl"
 				)
 				.children(article.title),
 			article.publishedAt !== null &&
